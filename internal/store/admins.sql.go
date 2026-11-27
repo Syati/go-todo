@@ -40,13 +40,16 @@ func (q *Queries) CreateAdmin(ctx context.Context, arg CreateAdminParams) (int64
 	return id, err
 }
 
-const discardAdmin = `-- name: DiscardAdmin :exec
-UPDATE admins SET deleted_at=now() WHERE id=$1
+const discardAdmin = `-- name: DiscardAdmin :execrows
+UPDATE admins SET deleted_at=now() WHERE id=$1 AND deleted_at IS NULL
 `
 
-func (q *Queries) DiscardAdmin(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, discardAdmin, id)
-	return err
+func (q *Queries) DiscardAdmin(ctx context.Context, id int64) (int64, error) {
+	result, err := q.db.ExecContext(ctx, discardAdmin, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const findAdmin = `-- name: FindAdmin :one
@@ -127,6 +130,17 @@ func (q *Queries) ListAdmins(ctx context.Context, arg ListAdminsParams) ([]Admin
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockAdminForChange = `-- name: LockAdminForChange :one
+SELECT role FROM admins WHERE id=$1 AND deleted_at IS NULL FOR NO KEY UPDATE
+`
+
+func (q *Queries) LockAdminForChange(ctx context.Context, id int64) (string, error) {
+	row := q.db.QueryRowContext(ctx, lockAdminForChange, id)
+	var role string
+	err := row.Scan(&role)
+	return role, err
 }
 
 const lockAdmins = `-- name: LockAdmins :exec
