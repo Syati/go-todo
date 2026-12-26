@@ -1,4 +1,4 @@
-.PHONY: dev run test lint check build up down migrate rollback db-status seed generate generate-sql generate-views generate-assets format-views tools bootstrap
+.PHONY: dev run test lint check build up down migrate rollback db-status seed generate generate-sql generate-views generate-assets format-views tools bootstrap credentials-edit credentials-run credentials-rotate
 dev: generate-views generate-assets
 	mise exec -- air
 run: generate-views generate-assets
@@ -38,3 +38,16 @@ tools:
 	mise exec -- go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.31.1
 bootstrap:
 	mise exec -- go run ./cmd/go-todo admin bootstrap
+
+# 本番の認証情報（SOPS + age）。使い方は docs/credentials.md を参照。
+CREDENTIALS_FILE ?= config/credentials/production.enc.yaml
+ARGS ?= serve
+export SOPS_AGE_KEY_FILE ?= $(HOME)/.config/sops/age/keys.txt
+credentials-edit:
+	@mkdir -p $(dir $(CREDENTIALS_FILE))
+	mise exec -- sops edit $(CREDENTIALS_FILE)
+credentials-run: build
+	mise exec -- sops exec-env --same-process $(CREDENTIALS_FILE) './bin/go-todo --env production $(ARGS)'
+credentials-rotate:
+	mise exec -- sops updatekeys --yes $(CREDENTIALS_FILE)
+	mise exec -- sops rotate --in-place $(CREDENTIALS_FILE)

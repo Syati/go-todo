@@ -5,6 +5,10 @@
 /tmp/
 /coverage.out
 /config/settings/*.local.yml
+/config/credentials/*
+!/config/credentials/*.enc.yaml
+*.agekey
+keys*.txt
 /.idea/
 apm_modules/
 /.agents/skills/

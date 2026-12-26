@@ -86,6 +86,7 @@ rtk proxy env ADDR=127.0.0.1:9091 ./bin/go-todo serve
 | `production` | `0.0.0.0:8080` | 有効 | `DATABASE_URL` で指定 |
 
 本番の接続情報やパスワードは環境変数から渡してください。
+Git で管理する値は暗号化します。手順は [本番の認証情報](credentials.md) を参照してください。
 本番環境には開発用の DB 接続先を引き継ぎません。
 
 なお、Go の統合テストで使う `TEST_DATABASE_URL` はテストコード専用の変数です。
