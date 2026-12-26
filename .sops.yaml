@@ -1,0 +1,6 @@
+# リポジトリは public なので、耐量子鍵（age1pq1...）だけを指定する。
+# 従来の age 鍵や SSH 鍵を併記すると、そちらから復号されうる。
+creation_rules:
+  - path_regex: config/credentials/[^/]+\.enc\.yaml$
+    # TODO: age-keygen で作った公開鍵に置き換える（docs/credentials.md）
+    age: age1pq1REPLACE_ME
