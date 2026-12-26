@@ -4,12 +4,19 @@ HTTP アクセスログを Vector で集計し、Prometheus で 5xx 率と応答
 
 ## 設定
 
-1. アプリの標準出力を監視ホストから読めるディレクトリの `http.jsonl` に転送します。[systemd で稼働させる構成](deployment.md) では、ユニットの `[Service]` に次を設定できます。同名ファイルが作られてから監視を起動し、標準出力の設定に合わせてログをローテーションします。
+1. アプリの標準出力を監視ホストから読めるディレクトリの `http.jsonl` に転送します。[systemd で稼働させる構成](deployment.md) では、先にログ用ディレクトリを作ります。systemd は `LogsDirectory=` の処理より前に出力先を開くため、ディレクトリがないとサービスを起動できません。
+
+   ```sh
+   sudo install -d -m 0755 /var/log/go-todo
+   ```
+
+   ユニットの `[Service]` に次を設定し、`systemctl daemon-reload` と `systemctl restart go-todo` を実行します。`http.jsonl` が作られてから監視を起動し、標準出力の設定に合わせてログをローテーションします。
 
    ```ini
-   LogsDirectory=go-todo
    StandardOutput=append:/var/log/go-todo/http.jsonl
    ```
+
+   この設定ではアプリのログが journal に出ません。リリース時のバージョンは `grep '"msg":"listening"' /var/log/go-todo/http.jsonl | tail -n 1` で確認します。
 
 2. [プローブ先の例](../ops/monitoring/probe-targets.example.yml) をコピーし、監視コンテナから接続できるアプリの HTTPS `/up` URL に書き換えます。
 3. 当番通知サービスで Alertmanager の汎用 Webhook を受けられる URL を発行し、その URL だけをファイルに保存します。ホスト側で読み取りを制限した上で、コンテナ内の Alertmanager 実行ユーザーに読める権限を付けます。
