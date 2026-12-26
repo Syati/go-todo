@@ -114,7 +114,8 @@
   "error.product_status": {"other": "The selected product status is invalid."},
   "error.product_tax": {"other": "Tax rate must be 8% or 10%."},
   "error.sku_code": {"other": "SKU code must be up to 50 characters and contain only letters, numbers, and hyphens. It must start with a letter or number."},
-  "error.sku_variant": {"other": "Size and color must be no more than 30 characters each."},
-  "error.sku_price_stock": {"other": "Price must be from ¥0 to ¥10,000,000, and stock must be a non-negative integer."},
-  "error.sku_integer": {"other": "Price and stock must be integers."}
+  "error.sku_size": {"other": "Size must be no more than 30 characters."},
+  "error.sku_color": {"other": "Color must be no more than 30 characters."},
+  "error.sku_price": {"other": "Price must be an integer from ¥0 to ¥10,000,000."},
+  "error.sku_stock": {"other": "Stock must be a non-negative integer."}
 }

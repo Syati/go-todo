@@ -8,11 +8,13 @@ import (
 	"strconv"
 	"strings"
 
+	"go-todo/internal/domain"
 	"go-todo/internal/store"
 	"go-todo/internal/views/components"
 	productviews "go-todo/internal/views/products"
 	skuviews "go-todo/internal/views/skus"
 
+	validation "github.com/go-ozzo/ozzo-validation/v4"
 	"github.com/labstack/echo/v5"
 )
 
@@ -86,7 +88,7 @@ func (a *App) productForm(c *echo.Context) error {
 		p = product
 		title = "title.product_edit"
 	}
-	return a.render(c, productviews.Form(a.viewData(c, title), p, ""), http.StatusOK)
+	return a.render(c, productviews.Form(a.viewData(c, title), p, nil), http.StatusOK)
 }
 
 func (a *App) saveProduct(c *echo.Context) error {
@@ -103,7 +105,7 @@ func (a *App) saveProduct(c *echo.Context) error {
 	p.Status = c.FormValue("status")
 	p.TaxRate, _ = strconv.Atoi(c.FormValue("tax_rate"))
 	if err := p.Validate(); err != nil {
-		return a.render(c, productviews.Form(a.viewData(c, "title.product_form"), p, a.inputError(c, err)), http.StatusUnprocessableEntity)
+		return a.render(c, productviews.Form(a.viewData(c, "title.product_form"), p, a.formErrors(c, err)), http.StatusUnprocessableEntity)
 	}
 	var err error
 	if p.ID == 0 {
@@ -155,7 +157,22 @@ func (a *App) skuForm(c *echo.Context) error {
 			return err
 		}
 	}
-	return a.render(c, skuviews.Form(a.viewData(c, "title.sku_form"), p, s, ""), http.StatusOK)
+	return a.render(c, skuviews.Form(a.viewData(c, "title.sku_form"), p, s, nil), http.StatusOK)
+}
+
+// validateSKU は、整数に変換できなかった項目も検証エラーに含める。
+func validateSKU(s SKU, priceErr, stockErr error) error {
+	errs := validation.Errors{}
+	if err := s.Validate(); err != nil && !errors.As(err, &errs) {
+		return err
+	}
+	if priceErr != nil {
+		errs["price_yen"] = domain.ErrSKUPrice
+	}
+	if stockErr != nil {
+		errs["stock_quantity"] = domain.ErrSKUStock
+	}
+	return errs.Filter()
 }
 
 func (a *App) saveSKU(c *echo.Context) error {
@@ -178,10 +195,7 @@ func (a *App) saveSKU(c *echo.Context) error {
 	stock, stockErr := strconv.ParseInt(c.FormValue("stock_quantity"), 10, 64)
 	s.PriceYen = price
 	s.StockQuantity = stock
-	err = s.Validate()
-	if priceErr != nil || stockErr != nil {
-		err = errors.New("価格と在庫は整数で入力してください。")
-	}
+	err = validateSKU(s, priceErr, stockErr)
 	if err == nil {
 		if s.ID == 0 {
 			err = a.queries.CreateSKU(c.Request().Context(), store.CreateSKUParams{ProductID: s.ProductID, Code: s.Code, Size: s.Size, Color: s.Color, PriceYen: s.PriceYen, StockQuantity: s.StockQuantity})
@@ -191,14 +205,14 @@ func (a *App) saveSKU(c *echo.Context) error {
 		if err != nil {
 			var pgErr interface{ SQLState() string }
 			if errors.As(err, &pgErr) && pgErr.SQLState() == "23505" {
-				err = errors.New(dbMessage(err))
+				err = errDuplicate
 			} else {
 				return err
 			}
 		}
 	}
 	if err != nil {
-		return a.render(c, skuviews.Form(a.viewData(c, "title.sku_form"), p, s, a.inputError(c, err)), http.StatusUnprocessableEntity)
+		return a.render(c, skuviews.Form(a.viewData(c, "title.sku_form"), p, s, a.formErrors(c, err)), http.StatusUnprocessableEntity)
 	}
 	return redirect(c, fmt.Sprintf("/console/products/%d", p.ID))
 }

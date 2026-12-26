@@ -114,7 +114,8 @@
   "error.product_status": {"other": "商品ステータスが不正です。"},
   "error.product_tax": {"other": "税率は8%または10%を指定してください。"},
   "error.sku_code": {"other": "SKUコードは50文字以内の英数字・ハイフンで入力してください（先頭は英数字）。"},
-  "error.sku_variant": {"other": "サイズ・カラーは30文字以内で入力してください。"},
-  "error.sku_price_stock": {"other": "価格は0〜10,000,000円、在庫は0以上の整数で入力してください。"},
-  "error.sku_integer": {"other": "価格と在庫は整数で入力してください。"}
+  "error.sku_size": {"other": "サイズは30文字以内で入力してください。"},
+  "error.sku_color": {"other": "カラーは30文字以内で入力してください。"},
+  "error.sku_price": {"other": "価格は0〜10,000,000円の整数で入力してください。"},
+  "error.sku_stock": {"other": "在庫は0以上の整数で入力してください。"}
 }

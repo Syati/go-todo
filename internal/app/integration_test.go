@@ -124,6 +124,9 @@ func TestConsoleWithPostgres(t *testing.T) {
 	assert.Equal(t, 200, b.request("GET", productPath+"/skus/new", nil).Code)
 	w = b.request("POST", productPath, nil)
 	assert.Equal(t, 422, w.Code)
+	for _, field := range []string{"name", "status", "tax_rate"} {
+		assert.Contains(t, w.Body.String(), `id="`+field+`-error"`)
+	}
 	w = b.request("POST", productPath, url.Values{"name": {"更新した椅子"}, "status": {"draft"}, "tax_rate": {"8"}})
 	assert.Equal(t, 303, w.Code)
 	skuForm := url.Values{"code": {" chair-01 "}, "size": {" M "}, "color": {" 青 "}, "price_yen": {"12000"}, "stock_quantity": {"3"}}

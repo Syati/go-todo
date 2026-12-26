@@ -67,7 +67,7 @@ func (a *App) adminForm(c *echo.Context) error {
 			return err
 		}
 	}
-	return a.render(c, adminviews.Form(a.viewData(c, "title.admin_form"), target, ""), http.StatusOK)
+	return a.render(c, adminviews.Form(a.viewData(c, "title.admin_form"), target, nil), http.StatusOK)
 }
 
 func (a *App) saveAdmin(c *echo.Context) error {
@@ -86,16 +86,7 @@ func (a *App) saveAdmin(c *echo.Context) error {
 		target.Role = c.FormValue("role")
 	}
 	password := c.FormValue("password")
-	err := validateEmail(target.Email)
-	if err == nil && target.Role != "operator" && target.Role != "super_admin" {
-		err = errors.New("権限が不正です。")
-	}
-	if err == nil && (target.ID == 0 || password != "") {
-		err = validatePassword(password)
-		if err == nil && password != c.FormValue("password_confirmation") {
-			err = errors.New("確認用パスワードが一致しません。")
-		}
-	}
+	err := validateAdmin(target, password, c.FormValue("password_confirmation"))
 	if err == nil {
 		var hash []byte
 		if password != "" {
@@ -124,14 +115,14 @@ func (a *App) saveAdmin(c *echo.Context) error {
 		if err != nil {
 			var pgErr interface{ SQLState() string }
 			if errors.As(err, &pgErr) && pgErr.SQLState() == "23505" {
-				err = errors.New(dbMessage(err))
+				err = errDuplicate
 			} else {
 				return err
 			}
 		}
 	}
 	if err != nil {
-		return a.render(c, adminviews.Form(a.viewData(c, "title.admin_form"), target, a.inputError(c, err)), http.StatusUnprocessableEntity)
+		return a.render(c, adminviews.Form(a.viewData(c, "title.admin_form"), target, a.formErrors(c, err)), http.StatusUnprocessableEntity)
 	}
 	return redirect(c, fmt.Sprintf("/console/admins/%d", target.ID))
 }

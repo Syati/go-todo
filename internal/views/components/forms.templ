@@ -1,5 +1,27 @@
 package components
 
+// FormErrors は、フォームの項目名ごとの翻訳済みエラーメッセージを持つ。
+type FormErrors map[string]string
+
+// FormError は、特定の項目に結び付かないフォーム全体のエラーのキー。
+const FormError = "form"
+
+func fieldErrorID(field string) string { return field + "-error" }
+
+// InvalidAttributes は、エラーのある入力欄をエラーメッセージに関連付ける。
+func InvalidAttributes(errs FormErrors, field string) templ.Attributes {
+	if errs[field] == "" {
+		return nil
+	}
+	return templ.Attributes{"aria-invalid": "true", "aria-describedby": fieldErrorID(field)}
+}
+
+templ FieldError(errs FormErrors, field string) {
+	if errs[field] != "" {
+		<span id={ fieldErrorID(field) } class="mt-1 block text-sm text-red-700">{ errs[field] }</span>
+	}
+}
+
 templ CSRF(token string) {
 	<input type="hidden" name="csrf" value={ token }/>
 }

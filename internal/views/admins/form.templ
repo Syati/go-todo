@@ -4,28 +4,31 @@ import "go-todo/internal/domain"
 import "go-todo/internal/views"
 import "go-todo/internal/views/components"
 
-templ Form(page views.Page, target domain.Admin, errorMessage string) {
+templ Form(page views.Page, target domain.Admin, errs components.FormErrors) {
 	@views.Console(page, components.AdminsSection) {
-		@components.Alert(errorMessage)
+		@components.Alert(errs[components.FormError])
 		<section class="max-w-3xl rounded-lg border border-gray-200 bg-white p-5 shadow-sm sm:p-8">
 			<form method="post" action={ templ.SafeURL(Path(target.ID)) } class="space-y-5">
 				@components.CSRF(page.CSRF)
 				<label class="block text-sm font-medium text-gray-900">
 					{ page.Text("field.email") }
-					<input class="mt-2 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500" type="email" name="email" value={ target.Email } required autocomplete="off"/>
+					<input class="mt-2 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500" type="email" name="email" value={ target.Email } required autocomplete="off" { components.InvalidAttributes(errs, "email")... }/>
+					@components.FieldError(errs, "email")
 				</label>
 				if target.ID != 0 && page.Admin.ID != target.ID {
 					<label class="block text-sm font-medium text-gray-900">
 						{ page.Text("field.role") }
-						<select class="mt-2 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500" name="role">
+						<select class="mt-2 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500" name="role" { components.InvalidAttributes(errs, "role")... }>
 							<option value="operator" selected={ target.Role == "operator" }>{ page.Text("role.operator") }</option>
 							<option value="super_admin" selected={ target.Role == "super_admin" }>{ page.Text("role.super_admin") }</option>
 						</select>
+						@components.FieldError(errs, "role")
 					</label>
 				}
 				<label class="block text-sm font-medium text-gray-900">
 					{ page.Text("field.password") }
-					<input class="mt-2 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500" type="password" name="password" autocomplete="new-password" required={ target.ID == 0 } maxlength="72"/>
+					<input class="mt-2 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500" type="password" name="password" autocomplete="new-password" required={ target.ID == 0 } maxlength="72" { components.InvalidAttributes(errs, "password")... }/>
+					@components.FieldError(errs, "password")
 					<small class="mt-1 block text-xs text-gray-500">
 						{ page.Text("admin.password_length") }
 						if target.ID != 0 {
@@ -35,7 +38,8 @@ templ Form(page views.Page, target domain.Admin, errorMessage string) {
 				</label>
 				<label class="block text-sm font-medium text-gray-900">
 					{ page.Text("field.password_confirmation") }
-					<input class="mt-2 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500" type="password" name="password_confirmation" autocomplete="new-password" maxlength="72"/>
+					<input class="mt-2 block w-full rounded-lg border border-gray-300 bg-gray-50 p-2.5 text-sm text-gray-900 focus:border-blue-500 focus:ring-blue-500" type="password" name="password_confirmation" autocomplete="new-password" maxlength="72" { components.InvalidAttributes(errs, "password_confirmation")... }/>
+					@components.FieldError(errs, "password_confirmation")
 				</label>
 				<p class="text-sm text-gray-500">{ page.Text("admin.form_note") }</p>
 				<div class="flex flex-wrap gap-3 border-t border-gray-200 pt-5">
