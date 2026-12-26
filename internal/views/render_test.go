@@ -61,12 +61,12 @@ func TestPostFormsKeepActionsAndCSRF(t *testing.T) {
 		component    templ.Component
 	}{
 		{"login", "/auth/sign_in", auth.Login(page, "")},
-		{"new product", "/console/products", products.Form(page, domain.Product{Status: "draft", TaxRate: 10}, "")},
-		{"edit product", "/console/products/42", products.Form(page, domain.Product{ID: 42, Status: "on_sale", TaxRate: 8}, "")},
-		{"new SKU", "/console/products/42/skus", skus.Form(page, domain.Product{ID: 42}, domain.SKU{ProductID: 42}, "")},
-		{"edit SKU", "/console/products/42/skus/9", skus.Form(page, domain.Product{ID: 42}, domain.SKU{ID: 9, ProductID: 42}, "")},
-		{"new admin", "/console/admins", admins.Form(page, domain.Admin{Role: "operator"}, "")},
-		{"edit admin", "/console/admins/2", admins.Form(page, domain.Admin{ID: 2, Role: "operator"}, "")},
+		{"new product", "/console/products", products.Form(page, domain.Product{Status: "draft", TaxRate: 10}, nil)},
+		{"edit product", "/console/products/42", products.Form(page, domain.Product{ID: 42, Status: "on_sale", TaxRate: 8}, nil)},
+		{"new SKU", "/console/products/42/skus", skus.Form(page, domain.Product{ID: 42}, domain.SKU{ProductID: 42}, nil)},
+		{"edit SKU", "/console/products/42/skus/9", skus.Form(page, domain.Product{ID: 42}, domain.SKU{ID: 9, ProductID: 42}, nil)},
+		{"new admin", "/console/admins", admins.Form(page, domain.Admin{Role: "operator"}, nil)},
+		{"edit admin", "/console/admins/2", admins.Form(page, domain.Admin{ID: 2, Role: "operator"}, nil)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, doc := render(t, tc.component)
@@ -139,7 +139,7 @@ func TestAdminControlsRespectRoleAndSelf(t *testing.T) {
 			assert.Equal(t, tc.wantDelete, hasDelete)
 			// The route blocks operators before rendering a form.
 			if tc.role == "super_admin" {
-				_, form := render(t, admins.Form(page, target, ""))
+				_, form := render(t, admins.Form(page, target, nil))
 				hasRole := false
 				for _, selectNode := range elements(form, "select") {
 					if attribute(selectNode, "name") == "role" {
@@ -148,6 +148,50 @@ func TestAdminControlsRespectRoleAndSelf(t *testing.T) {
 				}
 				assert.Equal(t, tc.wantRole, hasRole)
 			}
+		})
+	}
+}
+
+func TestFieldErrorsAreLinkedToInputs(t *testing.T) {
+	page := views.Page{Admin: domain.Admin{ID: 1, Role: "super_admin"}}
+	for _, tc := range []struct {
+		name   string
+		fields []string
+		form   func(components.FormErrors) templ.Component
+	}{
+		{"product", []string{"name", "description", "status", "tax_rate"}, func(errs components.FormErrors) templ.Component {
+			return products.Form(page, domain.Product{}, errs)
+		}},
+		{"SKU", []string{"code", "size", "color", "price_yen", "stock_quantity"}, func(errs components.FormErrors) templ.Component {
+			return skus.Form(page, domain.Product{}, domain.SKU{}, errs)
+		}},
+		{"admin", []string{"email", "role", "password", "password_confirmation"}, func(errs components.FormErrors) templ.Component {
+			return admins.Form(page, domain.Admin{ID: 2}, errs)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body, _ := render(t, tc.form(nil))
+			assert.NotContains(t, body, "aria-invalid")
+			errs := components.FormErrors{}
+			for _, field := range tc.fields {
+				errs[field] = "error for " + field
+			}
+			_, doc := render(t, tc.form(errs))
+			described := map[string]string{}
+			for _, tag := range []string{"input", "textarea", "select"} {
+				for _, node := range elements(doc, tag) {
+					if attribute(node, "aria-invalid") == "true" {
+						described[attribute(node, "aria-describedby")] = attribute(node, "name")
+					}
+				}
+			}
+			for _, span := range elements(doc, "span") {
+				if field, ok := described[attribute(span, "id")]; ok {
+					assert.Equal(t, errs[field], span.FirstChild.Data)
+					delete(errs, field)
+				}
+			}
+			assert.Empty(t, errs)
 		})
 	}
 }

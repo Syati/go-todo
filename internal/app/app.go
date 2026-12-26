@@ -17,11 +17,12 @@ import (
 	"go-todo/internal/store"
 	"go-todo/internal/views"
 	authviews "go-todo/internal/views/auth"
+	"go-todo/internal/views/components"
 	dashboardviews "go-todo/internal/views/dashboard"
 	faqviews "go-todo/internal/views/faq"
 
 	"github.com/a-h/templ"
-	"github.com/jackc/pgx/v5/pgconn"
+	validation "github.com/go-ozzo/ozzo-validation/v4"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/labstack/echo/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -136,27 +137,25 @@ func tokenHash(s string) string { hash := sha256.Sum256([]byte(s)); return hex.E
 func (a *App) message(c *echo.Context, id string) string {
 	return a.localizer(c).Message(id)
 }
-func (a *App) inputError(c *echo.Context, err error) string {
-	keys := map[string]string{
-		"メールアドレスを正しく入力してください。":                     "error.email_invalid",
-		"パスワードは12〜72バイトで入力してください。":                 "error.password_length",
-		"権限が不正です。":                                 "error.role_invalid",
-		"確認用パスワードが一致しません。":                         "error.password_mismatch",
-		"商品名は1〜100文字で入力してください。":                    "error.product_name",
-		"説明は2000文字以内で入力してください。":                    "error.product_description",
-		"商品ステータスが不正です。":                            "error.product_status",
-		"税率は8%または10%を指定してください。":                    "error.product_tax",
-		"SKUコードは50文字以内の英数字・ハイフンで入力してください（先頭は英数字）。": "error.sku_code",
-		"サイズ・カラーは30文字以内で入力してください。":                 "error.sku_variant",
-		"価格は0〜10,000,000円、在庫は0以上の整数で入力してください。":     "error.sku_price_stock",
-		"価格と在庫は整数で入力してください。":                       "error.sku_integer",
-		"メールアドレス、SKUコード、またはサイズとカラーの組み合わせが重複しています。": "error.duplicate",
+
+// formErrors は、検証エラーをフォームの項目名ごとの翻訳済みメッセージに変換する。
+func (a *App) formErrors(c *echo.Context, err error) components.FormErrors {
+	var fields validation.Errors
+	if !errors.As(err, &fields) {
+		return components.FormErrors{components.FormError: a.message(c, errorKey(err))}
 	}
-	key, ok := keys[err.Error()]
-	if !ok {
-		key = "error.invalid_input"
+	result := components.FormErrors{components.FormError: a.message(c, "error.invalid_input")}
+	for field, fieldErr := range fields {
+		result[field] = a.message(c, errorKey(fieldErr))
 	}
-	return a.message(c, key)
+	return result
+}
+func errorKey(err error) string {
+	var invalid validation.Error
+	if errors.As(err, &invalid) {
+		return invalid.Code()
+	}
+	return "error.invalid_input"
 }
 func id(c *echo.Context) (int64, error) {
 	n, err := strconv.ParseInt(c.Param("id"), 10, 64)
@@ -167,13 +166,6 @@ func id(c *echo.Context) (int64, error) {
 }
 func redirect(c *echo.Context, path string) error {
 	return c.Redirect(http.StatusSeeOther, path)
-}
-func dbMessage(err error) string {
-	var pg *pgconn.PgError
-	if errors.As(err, &pg) && pg.Code == "23505" {
-		return "メールアドレス、SKUコード、またはサイズとカラーの組み合わせが重複しています。"
-	}
-	return "入力内容を確認してください。"
 }
 
 func (a *App) login(c *echo.Context) error {
