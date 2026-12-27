@@ -1,6 +1,16 @@
 -- name: ReserveLoginAttempt :one
+-- New identities are refused while 10,000 are active, which bounds writes and
+-- bcrypt work when a client keeps changing the email address.
 INSERT INTO login_attempts (identity_hash, attempts, expires_at)
-VALUES ($1, 1, statement_timestamp() + interval '15 minutes')
+SELECT sqlc.arg(identity_hash)::text, 1, statement_timestamp() + interval '15 minutes'
+WHERE EXISTS (
+  SELECT 1 FROM login_attempts AS known
+  WHERE known.identity_hash = sqlc.arg(identity_hash)::text AND known.expires_at > statement_timestamp()
+) OR (
+  SELECT count(*) FROM (
+    SELECT 1 FROM login_attempts AS active WHERE active.expires_at > statement_timestamp() LIMIT 10000
+  ) AS bounded
+) < 10000
 ON CONFLICT (identity_hash) DO UPDATE SET
   attempts = CASE WHEN login_attempts.expires_at <= statement_timestamp() THEN 1 ELSE login_attempts.attempts + 1 END,
   expires_at = CASE WHEN login_attempts.expires_at <= statement_timestamp() THEN excluded.expires_at ELSE login_attempts.expires_at END

@@ -336,6 +336,33 @@ func TestSessionCleanupWithoutLogin(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestLoginLimitBoundsDistinctIdentities(t *testing.T) {
+	a := testApp(t)
+	ctx := t.Context()
+	// Expired identities must not count toward the bound.
+	_, err := a.db.ExecContext(ctx, `INSERT INTO login_attempts (identity_hash, attempts, expires_at)
+		SELECT 'active-' || n, 1, now() + interval '10 minutes' FROM generate_series(1, 9999) AS n
+		UNION ALL SELECT 'expired-' || n, 1, now() - interval '1 minute' FROM generate_series(1, 100) AS n`)
+	require.NoError(t, err)
+	b := newBrowser(t, a)
+	require.Equal(t, http.StatusOK, b.request("GET", "/auth/sign_in", nil).Code)
+	attempt := func(email string) int {
+		t.Helper()
+		return b.request("POST", "/auth/sign_in", url.Values{"email": {email}, "password": {"wrong"}}).Code
+	}
+
+	assert.Equal(t, http.StatusUnprocessableEntity, attempt("first@example.test"), "the last free slot is usable")
+	assert.Equal(t, http.StatusTooManyRequests, attempt("second@example.test"), "new identities are refused at the bound")
+	assert.Equal(t, http.StatusUnprocessableEntity, attempt("first@example.test"), "tracked identities keep their attempts")
+	var count int
+	require.NoError(t, a.db.QueryRowContext(ctx, "SELECT count(*) FROM login_attempts WHERE identity_hash = $1", tokenHash("second@example.test")).Scan(&count))
+	assert.Zero(t, count)
+
+	_, err = a.db.ExecContext(ctx, "UPDATE login_attempts SET expires_at = now() - interval '1 second' WHERE identity_hash = 'active-1'")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusUnprocessableEntity, attempt("second@example.test"), "an expired identity frees a slot")
+}
+
 func TestLoginLimitAcrossInstances(t *testing.T) {
 	a, dsn := testAppWithDSN(t)
 	ctx := t.Context()
