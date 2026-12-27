@@ -109,7 +109,18 @@ func (a *App) saveProduct(c *echo.Context) error {
 	if p.ID == 0 {
 		p.ID, err = a.queries.CreateProduct(c.Request().Context(), store.CreateProductParams{Name: p.Name, Description: p.Description, Status: p.Status, TaxRate: p.TaxRate})
 	} else {
-		err = a.queries.UpdateProduct(c.Request().Context(), store.UpdateProductParams{ID: p.ID, Name: p.Name, Description: p.Description, Status: p.Status, TaxRate: p.TaxRate})
+		ctx := c.Request().Context()
+		actor := c.Get(adminContextKey).(*Admin)
+		err = a.inTx(ctx, func(q *store.Queries) error {
+			n, err := q.UpdateProduct(ctx, store.UpdateProductParams{ID: p.ID, Name: p.Name, Description: p.Description, Status: p.Status, TaxRate: p.TaxRate})
+			if err != nil {
+				return err
+			}
+			if n == 0 {
+				return echo.ErrNotFound
+			}
+			return q.RecordAuditEvent(ctx, store.RecordAuditEventParams{ActorAdminID: actor.ID, Action: "update", TargetType: "product", TargetID: p.ID})
+		})
 	}
 	if err != nil {
 		return err
@@ -122,7 +133,29 @@ func (a *App) deleteProduct(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := a.queries.DeleteProduct(c.Request().Context(), p.ID); err != nil {
+	ctx := c.Request().Context()
+	actor := c.Get(adminContextKey).(*Admin)
+	if err := a.inTx(ctx, func(q *store.Queries) error {
+		// Lock the product so no SKU can be added while its SKUs are recorded.
+		if _, err := q.LockProduct(ctx, p.ID); errors.Is(err, sql.ErrNoRows) {
+			return echo.ErrNotFound
+		} else if err != nil {
+			return err
+		}
+		skuIDs, err := q.DeleteProductSKUs(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		for _, skuID := range skuIDs {
+			if err := q.RecordAuditEvent(ctx, store.RecordAuditEventParams{ActorAdminID: actor.ID, Action: "delete", TargetType: "sku", TargetID: skuID}); err != nil {
+				return err
+			}
+		}
+		if err := q.DeleteProduct(ctx, p.ID); err != nil {
+			return err
+		}
+		return q.RecordAuditEvent(ctx, store.RecordAuditEventParams{ActorAdminID: actor.ID, Action: "delete", TargetType: "product", TargetID: p.ID})
+	}); err != nil {
 		return err
 	}
 	return redirect(c, "/console/products")
@@ -186,7 +219,18 @@ func (a *App) saveSKU(c *echo.Context) error {
 		if s.ID == 0 {
 			err = a.queries.CreateSKU(c.Request().Context(), store.CreateSKUParams{ProductID: s.ProductID, Code: s.Code, Size: s.Size, Color: s.Color, PriceYen: s.PriceYen, StockQuantity: s.StockQuantity})
 		} else {
-			err = a.queries.UpdateSKU(c.Request().Context(), store.UpdateSKUParams{ID: s.ID, ProductID: s.ProductID, Code: s.Code, Size: s.Size, Color: s.Color, PriceYen: s.PriceYen, StockQuantity: s.StockQuantity})
+			ctx := c.Request().Context()
+			actor := c.Get(adminContextKey).(*Admin)
+			err = a.inTx(ctx, func(q *store.Queries) error {
+				n, err := q.UpdateSKU(ctx, store.UpdateSKUParams{ID: s.ID, ProductID: s.ProductID, Code: s.Code, Size: s.Size, Color: s.Color, PriceYen: s.PriceYen, StockQuantity: s.StockQuantity})
+				if err != nil {
+					return err
+				}
+				if n == 0 {
+					return echo.ErrNotFound
+				}
+				return q.RecordAuditEvent(ctx, store.RecordAuditEventParams{ActorAdminID: actor.ID, Action: "update", TargetType: "sku", TargetID: s.ID})
+			})
 		}
 		if err != nil {
 			var pgErr interface{ SQLState() string }
@@ -212,7 +256,18 @@ func (a *App) deleteSKU(c *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if err := a.queries.DeleteSKU(c.Request().Context(), store.DeleteSKUParams{ID: s.ID, ProductID: p.ID}); err != nil {
+	ctx := c.Request().Context()
+	actor := c.Get(adminContextKey).(*Admin)
+	if err := a.inTx(ctx, func(q *store.Queries) error {
+		n, err := q.DeleteSKU(ctx, store.DeleteSKUParams{ID: s.ID, ProductID: p.ID})
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return echo.ErrNotFound
+		}
+		return q.RecordAuditEvent(ctx, store.RecordAuditEventParams{ActorAdminID: actor.ID, Action: "delete", TargetType: "sku", TargetID: s.ID})
+	}); err != nil {
 		return err
 	}
 	return redirect(c, fmt.Sprintf("/console/products/%d", p.ID))

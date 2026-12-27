@@ -11,6 +11,9 @@ SELECT * FROM admins WHERE email=$1 AND deleted_at IS NULL;
 -- name: FindAdmin :one
 SELECT * FROM admins WHERE id=$1 AND deleted_at IS NULL;
 
+-- name: LockAdminForChange :one
+SELECT role FROM admins WHERE id=$1 AND deleted_at IS NULL FOR NO KEY UPDATE;
+
 -- name: ListAdmins :many
 SELECT * FROM admins
 WHERE deleted_at IS NULL AND strpos(lower(email), lower(sqlc.arg(search)::text))>0
@@ -26,5 +29,5 @@ UPDATE admins SET email=sqlc.arg(email),role=sqlc.arg(role),
 password_hash=CASE WHEN sqlc.arg(new_password_hash)::text='' THEN password_hash ELSE sqlc.arg(new_password_hash)::text END
 WHERE id=sqlc.arg(id) AND deleted_at IS NULL;
 
--- name: DiscardAdmin :exec
-UPDATE admins SET deleted_at=now() WHERE id=$1;
+-- name: DiscardAdmin :execrows
+UPDATE admins SET deleted_at=now() WHERE id=$1 AND deleted_at IS NULL;

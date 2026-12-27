@@ -77,7 +77,34 @@ func (q *Queries) DeleteProduct(ctx context.Context, id int64) error {
 	return err
 }
 
-const deleteSKU = `-- name: DeleteSKU :exec
+const deleteProductSKUs = `-- name: DeleteProductSKUs :many
+DELETE FROM catalog_skus WHERE product_id=$1 RETURNING id
+`
+
+func (q *Queries) DeleteProductSKUs(ctx context.Context, productID int64) ([]int64, error) {
+	rows, err := q.db.QueryContext(ctx, deleteProductSKUs, productID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []int64{}
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const deleteSKU = `-- name: DeleteSKU :execrows
 DELETE FROM catalog_skus WHERE id=$1 AND product_id=$2
 `
 
@@ -86,9 +113,12 @@ type DeleteSKUParams struct {
 	ProductID int64
 }
 
-func (q *Queries) DeleteSKU(ctx context.Context, arg DeleteSKUParams) error {
-	_, err := q.db.ExecContext(ctx, deleteSKU, arg.ID, arg.ProductID)
-	return err
+func (q *Queries) DeleteSKU(ctx context.Context, arg DeleteSKUParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteSKU, arg.ID, arg.ProductID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const findProduct = `-- name: FindProduct :one
@@ -221,7 +251,18 @@ func (q *Queries) ListSKUs(ctx context.Context, productID int64) ([]CatalogSku, 
 	return items, nil
 }
 
-const updateProduct = `-- name: UpdateProduct :exec
+const lockProduct = `-- name: LockProduct :one
+SELECT id FROM catalog_products WHERE id=$1 FOR UPDATE
+`
+
+func (q *Queries) LockProduct(ctx context.Context, id int64) (int64, error) {
+	row := q.db.QueryRowContext(ctx, lockProduct, id)
+	var id_2 int64
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const updateProduct = `-- name: UpdateProduct :execrows
 UPDATE catalog_products SET name=$1,description=$2,status=$3,tax_rate=$4,updated_at=now() WHERE id=$5
 `
 
@@ -233,18 +274,21 @@ type UpdateProductParams struct {
 	ID          int64
 }
 
-func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) error {
-	_, err := q.db.ExecContext(ctx, updateProduct,
+func (q *Queries) UpdateProduct(ctx context.Context, arg UpdateProductParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateProduct,
 		arg.Name,
 		arg.Description,
 		arg.Status,
 		arg.TaxRate,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
-const updateSKU = `-- name: UpdateSKU :exec
+const updateSKU = `-- name: UpdateSKU :execrows
 UPDATE catalog_skus SET code=$1,size=$2,color=$3,price_yen=$4,stock_quantity=$5 WHERE id=$6 AND product_id=$7
 `
 
@@ -258,8 +302,8 @@ type UpdateSKUParams struct {
 	ProductID     int64
 }
 
-func (q *Queries) UpdateSKU(ctx context.Context, arg UpdateSKUParams) error {
-	_, err := q.db.ExecContext(ctx, updateSKU,
+func (q *Queries) UpdateSKU(ctx context.Context, arg UpdateSKUParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateSKU,
 		arg.Code,
 		arg.Size,
 		arg.Color,
@@ -268,5 +312,8 @@ func (q *Queries) UpdateSKU(ctx context.Context, arg UpdateSKUParams) error {
 		arg.ID,
 		arg.ProductID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
