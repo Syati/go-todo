@@ -404,3 +404,46 @@ func TestLoginLimitAcrossInstances(t *testing.T) {
 	require.NoError(t, a.db.QueryRowContext(ctx, "SELECT count(*) FROM login_attempts").Scan(&count))
 	assert.Zero(t, count)
 }
+
+// Credentials can change after login has verified them but before it creates the
+// session. The session must not outlive that change.
+func TestLoginRechecksCredentials(t *testing.T) {
+	for _, tc := range []struct{ name, change string }{
+		{"password change", "UPDATE admins SET password_hash = 'replaced' WHERE id = $1"},
+		{"account deletion", "UPDATE admins SET deleted_at = now() WHERE id = $1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := testApp(t)
+			ctx := t.Context()
+			admin, err := a.queries.FindLoginAdmin(ctx, "admin@example.test")
+			require.NoError(t, err)
+			b := newBrowser(t, a)
+			require.Equal(t, http.StatusOK, b.request("GET", "/auth/sign_in", nil).Code)
+
+			// Login still reads the old row, then waits for this uncommitted change.
+			tx, err := a.db.BeginTx(ctx, nil)
+			require.NoError(t, err)
+			defer func() { _ = tx.Rollback() }()
+			var pid int
+			require.NoError(t, tx.QueryRowContext(ctx, "SELECT pg_backend_pid()").Scan(&pid))
+			_, err = tx.ExecContext(ctx, tc.change, admin.ID)
+			require.NoError(t, err)
+
+			result := make(chan *httptest.ResponseRecorder, 1)
+			go func() {
+				result <- b.request("POST", "/auth/sign_in", url.Values{"email": {admin.Email}, "password": {"test-password-123"}})
+			}()
+			require.Eventually(t, func() bool {
+				var waiting bool
+				err := a.db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE $1 = ANY(pg_blocking_pids(pid)))", pid).Scan(&waiting)
+				return err == nil && waiting
+			}, 10*time.Second, 10*time.Millisecond, "login must wait for the pending change")
+			require.NoError(t, tx.Commit())
+
+			assert.Equal(t, http.StatusUnprocessableEntity, (<-result).Code)
+			var sessions int
+			require.NoError(t, a.db.QueryRowContext(ctx, "SELECT count(*) FROM sessions").Scan(&sessions))
+			assert.Zero(t, sessions)
+		})
+	}
+}
