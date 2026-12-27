@@ -41,6 +41,18 @@ jobs:
       - name: Run unit tests with race detector
         run: make test
 
+  vulnerability-scan:
+    name: Vulnerability scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.8
+        with:
+          install_args: go
+      - name: Check reachable known vulnerabilities
+        run: make vuln
+
   postgres-test:
     name: PostgreSQL integration test
     runs-on: ubuntu-latest

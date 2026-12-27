@@ -2,7 +2,7 @@
 
 `rails8-todo` の管理画面を Go で実装したアプリです。
 
-- Go 1.27.4 / `net/http` / templ
+- Go 1.27.5 / `net/http` / templ
 - PostgreSQL 18 / pgx の `database/sql` ドライバー
 - goose: SQL migration の履歴管理
 - sqlc: SQL から型付きのクエリメソッドを生成
@@ -157,6 +157,8 @@ Cookie は HttpOnly / SameSite=Lax、状態を変更するフォームは CSRF �
 パスワードは bcrypt、セッショントークンは SHA-256 ハッシュで DB に保存します。期限切れセッションはサーバー起動時と1時間ごとに削除します。
 ログイン試行は正規化したメールアドレスごとに15分間で5回までです。有効な試行履歴が10,000件に達している間は、新しいメールアドレスでの試行も拒否します。試行回数は PostgreSQL に保存するため、同じ DB を使うインスタンス間で共有され、再起動後も有効です。期限切れの試行履歴はサーバー起動時と1時間ごとに削除します。
 
+開発時に守るルールは [セキュリティ方針](docs/security.md)、脆弱性の報告方法は [SECURITY.md](SECURITY.md) を参照してください。
+
 ## HTTP ログ
 
 サーバーは標準出力に JSON 形式でログを出します。`msg="http request"` には `request_id`、`method`、`route`、`status`、`duration_us`（マイクロ秒）、`response_bytes` が含まれます。ルートにはテンプレートを使い、未登録ルートは `(unmatched)` と記録します。本文、Cookie、検索クエリはアクセスログの記録対象外です。
@@ -221,6 +223,7 @@ GitHub Actions の [CI](.github/workflows/ci.yml) は push・pull request 時に
 
 - Lint: `make lint` 後に差分を検査し、自動修正や画面生成による変更が残る場合は失敗します。
 - Unit test: `make test` で race detector 付きのテストを実行します。DB サービスは起動せず、PostgreSQL 統合テストは skip します。
+- Vulnerability scan: `make vuln`（govulncheck）で、コードから到達する既知の脆弱性を検査します。
 - PostgreSQL integration test: PostgreSQL 18 を起動し、`TEST_DATABASE_URL` を設定して race detector 付きで統合テストを実行します。
 
 - Browser E2E: PostgreSQL 18 に開発用データを投入し、Chromium でログイン、商品・SKU の変更、オペレーターへの権限拒否を検証します。

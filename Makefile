@@ -1,4 +1,4 @@
-.PHONY: dev run test lint check build up down migrate rollback db-status seed generate generate-sql generate-views generate-assets format-views tools bootstrap
+.PHONY: dev run test lint check vuln build up down migrate rollback db-status seed generate generate-sql generate-views generate-assets format-views tools bootstrap
 dev: generate-views generate-assets
 	mise exec -- air
 run: generate-views generate-assets
@@ -10,6 +10,8 @@ lint: generate-views generate-assets
 check:
 	mise exec -- go tool templ generate -check
 	mise exec -- go vet ./...
+vuln:
+	mise exec -- go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
 build: generate-views generate-assets
 	mise exec -- go build -o bin/go-todo ./cmd/go-todo
 up:
